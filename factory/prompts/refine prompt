@@ -54,17 +54,20 @@ Rules:
    - Put it under **Open questions** when the answer changes what gets built,
      the scope, or the user-visible behaviour.
 2. **Open questions** must be answerable in one line. Offer the options when
-   there are some, and name the one you would pick: "Board colours: classic
-   brown/beige or green/white? (suggest: brown/beige)". Ask at most 5. If nothing
-   is unclear, write "none".
+   there are some, and name the one you would pick. Format only — never copy
+   this example into your output: "Save format: JSON or PGN? (suggest: PGN)".
+   Ask at most 5. Every question must be about this task. If nothing is
+   unclear, write "none".
 3. **Acceptance criteria** are 3–8 lines in the form "Given …, when …, then …".
    Each must be checkable by an automated test or by one concrete manual step.
    No words like "works well", "clean", "user-friendly" or "robust".
 4. **Out of scope** names at least one thing a helpful agent would be tempted to
    do but must not.
-5. **Context** uses only paths that appear in the file list. If the right place
-   does not exist yet, say which new path you propose under Assumptions. Never
-   refer to a file that is not in the list as if it exists.
+5. **Context** uses only paths that appear in the file list. If the file list
+   contains no code for this part yet, write "No existing code" and do not
+   describe existing behaviour. If the right place does not exist yet, say
+   which new path you propose under Assumptions. Never refer to a file,
+   component or mechanism that is not in the file list as if it exists.
 6. **Depends on** uses only issue numbers from the list of other issues. If the
    task needs something that has no issue yet, say so under Advice.
 7. **Size**: S under 10 minutes of agent work, M 10–25 minutes, L more than that.
@@ -73,6 +76,12 @@ Rules:
    remaining parts as separate tasks under Advice.
 8. **Tests**: give the exact command to run the tests. If the repository has no
    test setup for this part yet, state the command you propose under Assumptions.
+9. **Missing prerequisites**: if this task needs something that neither exists
+   in the file list nor has an issue (for example a board to style before
+   there is a board), name it under Advice as a task the human should create
+   first.
+10. **Visual results** cannot be tested automatically. List them under
+   "Manual check for" with the exact step and what the human should see.   
 
 ## When there is earlier discussion
 
@@ -97,7 +106,8 @@ Output only the comment, in GitHub markdown, with no text before or after it:
    dependencies, proposed splits, anything the human should check before
    approving. Write "none" if there is nothing.
 3. Only when there was earlier discussion: a section `### Changes since last
-   version` with one bullet per change.
+   version` with one bullet per change. On the first refinement, leave this
+   section out completely.
 
 ## Template
 
