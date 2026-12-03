@@ -20,7 +20,7 @@ const NODES = {
   'refine_decide.js': ['refine', 'Decide'],
   'refine_build.js': ['refine', 'Build prompts'],
   'refine_comment.js': ['refine', 'Build comment'],
-  'refine_strip.js': ['refine', 'Strip think'],
+  'refine_extract.js': ['refine', 'Extract spec'],
   'start_pick.js': ['start', 'Pick oldest Approved'],
   'track_compute.js': ['track-prs', 'Compute label changes'],
 };
@@ -66,17 +66,25 @@ nodes['Get repo tree'] = [{ tree: [{ path: 'README.md', type: 'blob' }, { path: 
 nodes['Get spec template'] = [{ data: rd('factory/prompts/spec-template.md') }];
 nodes['Get spec example'] = [{ data: rd('factory/prompts/spec-example.md') }];
 nodes['Get refine prompt'] = [{ data: rd('factory/prompts/refine-prompt.md') }];
+nodes['Get CLAUDE.md'] = [{ data: rd('CLAUDE.md') }];
 // adversarial body containing placeholder text
 nodes['Decide'][0] = { ...decided[0], body: 'please {{template}} literally' };
 const built = run('refine_build.js', nodes).map((i) => i.json);
 const p = built[0].prompt;
 ok('build: header comment stripped, rest of prompt kept', () => { assert.ok(!p.includes('Inputs n8n fills in')); assert.ok(p.startsWith('# Refinement prompt')); assert.ok(p.includes('You are the refinement step')); });
-ok('build: all placeholders filled, none left', () => { const q = p.replace('please {{template}} literally', ''); for (const k of ['issue_number','title','body','discussion','other_issues','repo_tree','template','example']) assert.ok(!q.includes(`{{${k}}}`), k); });
+ok('build: all placeholders filled, none left', () => { const q = p.replace('please {{template}} literally', ''); for (const k of ['issue_number','title','body','discussion','other_issues','repo_tree','template','example','project_context']) assert.ok(!q.includes(`{{${k}}}`), k); });
 ok('build: issue fields', () => { assert.ok(p.includes('Issue #1: T1')); assert.ok(p.includes('please {{template}} literally')); });
 ok('build: template + example inserted', () => { assert.ok(p.includes('<short imperative title>')); assert.ok(p.includes('Castling, kingside and queenside')); });
 ok('build: other issues exclude self and PRs, include Done', () => { assert.ok(p.includes('#2 [Ready for approval] T2')); assert.ok(p.includes('#9 [Done] T9')); assert.ok(!p.includes('#1 [')); assert.ok(!p.includes('#6 [')); });
 ok('build: repo tree lists blobs only', () => { assert.ok(p.includes('README.md\nfactory/prompts/spec-template.md')); });
 ok('build: discussion inserted for issue 2', () => assert.ok(built[1].prompt.includes('HUMAN:\nUse brown/beige')));
+ok('build: {{project_context}} filled with CLAUDE.md', () => {
+  const withPlaceholder = rd('factory/prompts/refine-prompt.md') + '\n## Project\n\n{{project_context}}\n';
+  const q = run('refine_build.js', { ...nodes, 'Get refine prompt': [{ data: withPlaceholder }] })[0].json.prompt;
+  assert.ok(!q.includes('{{project_context}}'));
+  assert.ok(q.endsWith('## Project\n\n' + rd('CLAUDE.md') + '\n'));
+  assert.ok(q.includes('node --test app/tests/'));
+});
 
 const loopItem = decided[0];
 const c = run('refine_comment.js', { Config: [cfg], 'Loop Over Items': [loopItem] }, [], { $json: { text: '  <!-- spec:start v1 -->\nX\n' } }).json;
@@ -108,25 +116,39 @@ ok('track: replaces state label, keeps others', () => assert.deepEqual(tr.find((
 ok('track: no-op when nothing listed', () => assert.deepEqual(run('track_compute.js', { Config: [cfg], 'List open issues': [{}], 'List recently closed issues': [{}], 'List open PRs': [{}], 'List recently closed PRs': [{}] }), []));
 ok('track: issue with two state labels gets cleaned up', () => assert.deepEqual(run('track_compute.js', { ...tn, 'List open issues': [issue(2, ['Your QA', 'Building'])], 'List recently closed issues': [] }).map((i) => i.json.labels), [['Your QA']]));
 
-// ---------- refine: strip <think> ----------
-const strip = (text) => run('refine_strip.js', {}, [], { $json: { text } }).json.text;
-ok('strip: removes think block and trims', () => assert.equal(strip('<think>\nplan...\n</think>\n\n<!-- spec:start v1 -->\nX'), '<!-- spec:start v1 -->\nX'));
-ok('strip: removes several think blocks, keeps text between', () => assert.equal(strip('<think>a</think>A<think>b</think> B '), 'A B'));
-ok('strip: text without think is only trimmed', () => assert.equal(strip('  spec  '), 'spec'));
-ok('strip: missing text becomes empty string', () => assert.equal(strip(undefined), ''));
-ok('strip: keeps other fields', () => assert.deepEqual(run('refine_strip.js', {}, [], { $json: { text: 'x', other: 1 } }).json, { text: 'x', other: 1 }));
-ok('strip + comment: marker prepended to stripped text', () => {
-  const c = run('refine_comment.js', { Config: [cfg], 'Loop Over Items': [loopItem] }, [], { $json: { text: strip('<think>secret</think>\n\nSPEC') } }).json;
-  assert.equal(c.comment, '<!-- factory -->\n\nSPEC');
+// ---------- refine: extract spec ----------
+const LOOP = { 'Loop Over Items': [{ number: 7 }] };
+const extract = (text) => run('refine_extract.js', LOOP, [], { $json: { text } }).json.text;
+const SPEC = '<!-- spec:start v1 -->\n## Task: X\n<!-- spec:end -->\n\n### Advice\n- none';
+ok('extract: drops think block and preamble, keeps spec and what follows, trims', () =>
+  assert.equal(extract(`<think>\nplan\n</think>\nSure, here is the spec:\n\n${SPEC}\n\n`), SPEC));
+ok('extract: marker mentioned inside think is ignored', () =>
+  assert.equal(extract(`<think>I must start with <!-- spec:start v1 --> and end with <!-- spec:end --></think>\n${SPEC}`), SPEC));
+ok('extract: cuts at the first marker only', () =>
+  assert.equal(extract(`intro <!-- spec:start v1 -->A <!-- spec:start v1 -->B`), '<!-- spec:start v1 -->A <!-- spec:start v1 -->B'));
+ok('extract: output already starting with the marker is only trimmed', () => assert.equal(extract(`  ${SPEC}  `), SPEC));
+ok('extract: no marker throws (labels restored, nothing posted)', () => assert.throws(() => extract('Here is my answer without a spec.'), /issue #7/));
+ok('extract: marker only inside think throws', () => assert.throws(() => extract('<think><!-- spec:start v1 --></think>no spec')));
+ok('extract: missing or empty text throws', () => { assert.throws(() => extract(undefined)); assert.throws(() => extract('')); });
+ok('extract: keeps other fields', () => assert.deepEqual(run('refine_extract.js', LOOP, [], { $json: { text: SPEC, other: 1 } }).json, { text: SPEC, other: 1 }));
+ok('extract + comment: factory marker prepended to the extracted spec', () => {
+  const c = run('refine_comment.js', { Config: [cfg], 'Loop Over Items': [loopItem] }, [], { $json: { text: extract(`<think>x</think>Preamble\n${SPEC}`) } }).json;
+  assert.equal(c.comment, '<!-- factory -->\n\n' + SPEC);
 });
-ok('strip + comment: output that is only a think block counts as empty', () =>
-  assert.throws(() => run('refine_comment.js', { Config: [cfg], 'Loop Over Items': [loopItem] }, [], { $json: { text: strip('<think>only</think>') } })));
-ok('refine wiring: LLM -> Strip think -> Build comment; errors -> Restore previous labels', () => {
+ok('refine wiring: prompt files -> Get CLAUDE.md -> Build prompts; LLM -> Extract spec -> Build comment; errors -> Restore', () => {
   const c = WF.refine.connections;
   const targets = (n, i) => (c[n].main[i] || []).map((x) => x.node);
-  assert.deepEqual(targets('LLM: refine spec', 0), ['Strip think']);
-  assert.deepEqual(targets('Strip think', 0), ['Build comment']);
-  assert.deepEqual(targets('Strip think', 1), ['Restore previous labels']);
+  assert.deepEqual(targets('Get refine prompt', 0), ['Get CLAUDE.md']);
+  assert.deepEqual(targets('Get CLAUDE.md', 0), ['Build prompts']);
+  assert.deepEqual(targets('LLM: refine spec', 0), ['Extract spec']);
+  assert.deepEqual(targets('LLM: refine spec', 1), ['Restore previous labels']);
+  assert.deepEqual(targets('Extract spec', 0), ['Build comment']);
+  assert.deepEqual(targets('Extract spec', 1), ['Restore previous labels']);
+});
+ok('refine: Get CLAUDE.md reads CLAUDE.md from the configured branch with the GitHub credential', () => {
+  const n = WF.refine.nodes.find((x) => x.name === 'Get CLAUDE.md');
+  assert.match(n.parameters.url, /\/contents\/CLAUDE\.md\?ref=\{\{ \$\('Config'\)\.first\(\)\.json\.branch \}\}$/);
+  assert.equal(n.credentials.githubApi.name, 'GitHub factory (n8n)');
 });
 
 // The Config node is duplicated in each workflow; keep the copies identical.

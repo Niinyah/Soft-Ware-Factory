@@ -28,16 +28,21 @@ State labels: `Ideas`, `Refining`, `Ready for approval`, `Approved`, `Building`,
 2. Fills the placeholders of `factory/prompts/refine-prompt.md`: issue, title,
    body, discussion (oldest first, each comment prefixed `FACTORY:` or `HUMAN:`),
    other open and Done issues, the repo file list from the git tree API, the spec
-   template and the example. The prompt files are read from `main` through the
-   GitHub API, so editing them takes effect without changing the workflow.
+   template, the example, and `{{project_context}}` (the contents of `CLAUDE.md`).
+   The prompt files and `CLAUDE.md` are read from `main` through the GitHub API,
+   so editing them takes effect without changing the workflow. A placeholder that
+   is not in the prompt is simply not used.
 3. Calls the LLM, one issue at a time.
-4. Removes every `<think>…</think>` block from the output (reasoning models such as qwen3
-   emit one) and trims the rest.
-5. Posts the output as a comment. n8n puts `<!-- factory -->` in front of it.
+4. Keeps only the spec: removes every `<think>…</think>` block (reasoning models such as
+   qwen3 emit one), then keeps the text from the first `<!-- spec:start` onwards and
+   trims it. If there is no `<!-- spec:start` outside the `<think>` blocks, this counts
+   as an LLM failure.
+5. Posts the spec as a comment. n8n puts `<!-- factory -->` in front of it.
 6. Sets `Ready for approval`.
 
-If the LLM fails or returns nothing (or only a `<think>` block), the issue's previous labels are restored,
-so it is retried on the next run instead of being stuck in `Refining`.
+If the LLM fails, or its output has no `<!-- spec:start` marker, nothing is posted and the
+issue's previous labels are restored, so it is retried on the next run instead of being
+stuck in `Refining`.
 
 **LLM:** the node **"Ollama Model"** (`qwen3:8b`, credential "Ollama account") is attached to
 "LLM: refine spec". To use another model, swap that sub-node; nothing else depends on it.

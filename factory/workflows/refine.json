@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T12:48:32.329Z",
+  "updatedAt": "2026-12-03T13:22:48.121Z",
   "createdAt": "2026-12-03T12:06:01.617Z",
   "id": "4mwRFazzmTe1Spt2",
   "name": "factory: refine",
@@ -420,7 +420,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// Fill the {{...}} placeholders of refine-prompt.md for every issue being refined.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst isIssue = (i) => i && i.number && !i.pull_request;\n\n// Other issues: open issues plus closed issues labelled Done.\nconst seen = new Map();\nfor (const i of [...$('List open issues').all(), ...$('List closed Done issues').all()].map((x) => x.json)) {\n  if (isIssue(i)) seen.set(i.number, i);\n}\nconst allIssues = [...seen.values()].sort((a, b) => a.number - b.number);\n\nconst tree = $('Get repo tree').first().json;\nconst repoTree = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path).join('\\n')\n  + (tree.truncated ? '\\n(list truncated by GitHub)' : '');\nconst template = $('Get spec template').first().json.data;\nconst example = $('Get spec example').first().json.data;\n// Drop the header comment that documents the inputs (it ends with a line that is just \"-->\").\nconst promptTemplate = $('Get refine prompt').first().json.data.replace(/<!--[\\s\\S]*?\\n-->[ \\t]*\\r?\\n?/, '');\n\n// Single pass, so placeholder-like text inside the inserted values is never replaced again.\nconst fill = (tpl, vals) => tpl.replace(/\\{\\{(\\w+)\\}\\}/g,\n  (m, k) => (Object.prototype.hasOwnProperty.call(vals, k) ? String(vals[k]) : m));\n\nreturn $('Decide').all().map(({ json: issue }) => {\n  const otherIssues = allIssues\n    .filter((i) => i.number !== issue.number)\n    .map((i) => `#${i.number} [${names(i).filter((l) => STATE.includes(l)).join(', ') || 'no state'}] ${i.title}`)\n    .join('\\n');\n  const prompt = fill(promptTemplate, {\n    issue_number: issue.number,\n    title: issue.title,\n    body: (issue.body || '').trim() || '(empty)',\n    discussion: issue.discussion,\n    other_issues: otherIssues || '(none)',\n    repo_tree: repoTree,\n    template,\n    example,\n  });\n  return { json: { ...issue, prompt } };\n});\n"
+        "jsCode": "// Fill the {{...}} placeholders of refine-prompt.md for every issue being refined.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst isIssue = (i) => i && i.number && !i.pull_request;\n\n// Other issues: open issues plus closed issues labelled Done.\nconst seen = new Map();\nfor (const i of [...$('List open issues').all(), ...$('List closed Done issues').all()].map((x) => x.json)) {\n  if (isIssue(i)) seen.set(i.number, i);\n}\nconst allIssues = [...seen.values()].sort((a, b) => a.number - b.number);\n\nconst tree = $('Get repo tree').first().json;\nconst repoTree = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path).join('\\n')\n  + (tree.truncated ? '\\n(list truncated by GitHub)' : '');\nconst template = $('Get spec template').first().json.data;\nconst example = $('Get spec example').first().json.data;\n// CLAUDE.md from main: the rules and app layout every coding-agent run follows.\nconst projectContext = $('Get CLAUDE.md').first().json.data;\n// Drop the header comment that documents the inputs (it ends with a line that is just \"-->\").\nconst promptTemplate = $('Get refine prompt').first().json.data.replace(/<!--[\\s\\S]*?\\n-->[ \\t]*\\r?\\n?/, '');\n\n// Single pass, so placeholder-like text inside the inserted values is never replaced again.\nconst fill = (tpl, vals) => tpl.replace(/\\{\\{(\\w+)\\}\\}/g,\n  (m, k) => (Object.prototype.hasOwnProperty.call(vals, k) ? String(vals[k]) : m));\n\nreturn $('Decide').all().map(({ json: issue }) => {\n  const otherIssues = allIssues\n    .filter((i) => i.number !== issue.number)\n    .map((i) => `#${i.number} [${names(i).filter((l) => STATE.includes(l)).join(', ') || 'no state'}] ${i.title}`)\n    .join('\\n');\n  const prompt = fill(promptTemplate, {\n    issue_number: issue.number,\n    title: issue.title,\n    body: (issue.body || '').trim() || '(empty)',\n    discussion: issue.discussion,\n    other_issues: otherIssues || '(none)',\n    repo_tree: repoTree,\n    template,\n    example,\n    project_context: projectContext,\n  });\n  return { json: { ...issue, prompt } };\n});\n"
       }
     },
     {
@@ -610,7 +610,7 @@
     },
     {
       "id": "a51fdece-1fae-4ab7-b719-15ed4fb41f79",
-      "name": "Strip think",
+      "name": "Extract spec",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "onError": "continueErrorOutput",
@@ -620,7 +620,49 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Remove the model's <think>...</think> reasoning so it is never posted to the issue.\nconst text = String($json.text ?? '').replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\nreturn { json: { ...$json, text } };\n"
+        "jsCode": "// Keep only the specification from the LLM output.\n// 1. Drop <think>...</think> reasoning first, so a marker mentioned while thinking is ignored.\n// 2. Keep everything from the first \"<!-- spec:start\" onwards and trim it.\n// No marker means no spec: throw, so the error output restores the labels and nothing is posted.\nconst text = String($json.text ?? '').replace(/<think>[\\s\\S]*?<\\/think>/g, '');\nconst start = text.indexOf('<!-- spec:start');\nif (start === -1) {\n  throw new Error(`No \"<!-- spec:start\" marker in LLM output for issue #${$('Loop Over Items').item.json.number}`);\n}\nreturn { json: { ...$json, text: text.slice(start).trim() } };\n"
+      }
+    },
+    {
+      "id": "2205f87b-a8ad-48f2-82ec-95ed2f44bc03",
+      "name": "Get CLAUDE.md",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [
+        2536,
+        -176
+      ],
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/contents/CLAUDE.md?ref={{ $('Config').first().json.branch }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.raw"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
       }
     }
   ],
@@ -746,17 +788,6 @@
         ]
       ]
     },
-    "Get refine prompt": {
-      "main": [
-        [
-          {
-            "node": "Build prompts",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Build prompts": {
       "main": [
         [
@@ -784,7 +815,7 @@
       "main": [
         [
           {
-            "node": "Strip think",
+            "node": "Extract spec",
             "type": "main",
             "index": 0
           }
@@ -860,7 +891,7 @@
         ]
       ]
     },
-    "Strip think": {
+    "Extract spec": {
       "main": [
         [
           {
@@ -872,6 +903,28 @@
         [
           {
             "node": "Restore previous labels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get refine prompt": {
+      "main": [
+        [
+          {
+            "node": "Get CLAUDE.md",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CLAUDE.md": {
+      "main": [
+        [
+          {
+            "node": "Build prompts",
             "type": "main",
             "index": 0
           }
@@ -889,9 +942,9 @@
   },
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "c159d23e-00a7-498f-8017-173ab595aba0",
+  "versionId": "6149a3cc-62b7-4178-abe2-714633da1ba3",
   "activeVersionId": null,
-  "versionCounter": 19,
+  "versionCounter": 20,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],

@@ -4,6 +4,14 @@ This repo is a software factory. GitHub issues are tasks, labels are states,
 n8n orchestrates, and a coding agent (you) builds. These rules apply to every
 run, whatever the issue says.
 
+## The app
+- The chess game in app/ is a single-page HTML/CSS/JavaScript app. No framework,
+  no build step, no npm dependencies.
+- app/engine/: pure game logic (ES modules, no DOM). Everything here has tests.
+- app/ui/: rendering and input in the browser. Checked manually.
+- app/index.html: entry point; open it in a browser.
+- Tests: app/tests/*.test.js, run with `node --test app/tests/`.
+
 ## Branch
 - For issue N, work only on branch `issue-N`. Create it from `main` if it does
   not exist.
