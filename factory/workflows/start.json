@@ -1,0 +1,208 @@
+{
+  "updatedAt": "2026-12-03T12:26:06.967Z",
+  "createdAt": "2026-12-03T12:00:05.153Z",
+  "id": "po6TekhtnHCskipO",
+  "name": "factory: start",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "794f1ddc-839f-5297-a580-de356c206802",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7a71a9eb-d28d-5981-b4a6-3e412224b901",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Repository and label settings shared by every node in this workflow.\nreturn [{\n  json: {\n    owner: 'Niinyah',\n    repo: 'Soft-Ware-Factory',\n    branch: 'main',\n    marker: '<!-- factory -->',\n    stateLabels: ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building',\n                  'Waiting for you', 'Stuck', 'Your QA', 'Done'],\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "635ad8c9-0d0b-5a1d-8e29-9a1eb69f114f",
+      "name": "List open issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues?state=open&per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ ((($response.headers.link || '').match(/<([^>]+)>;\\s*rel=\"next\"/)) || [])[1] }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.headers.link || '').includes('rel=\"next\"') }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "566e1419-930e-55e3-b655-fd64a345761b",
+      "name": "Pick oldest Approved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// One build at a time: nothing to do while any open issue is \"Building\".\nconst cfg = $('Config').first().json;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst issues = $input.all().map((i) => i.json).filter((i) => i && i.number && !i.pull_request);\nif (issues.some((i) => names(i).includes('Building'))) return [];\nconst approved = issues\n  .filter((i) => names(i).includes('Approved'))\n  .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.number - b.number);\nif (approved.length === 0) return [];\nconst issue = approved[0];\nconst keep = names(issue).filter((l) => !cfg.stateLabels.includes(l));\nreturn [{ json: { number: issue.number, title: issue.title, labels: [...keep, 'Building'] } }];\n"
+      }
+    },
+    {
+      "id": "33448e4d-0f75-530f-aa51-cc00591b79b1",
+      "name": "Set label Building",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $json.labels }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "List open issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List open issues": {
+      "main": [
+        [
+          {
+            "node": "Pick oldest Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick oldest Approved": {
+      "main": [
+        [
+          {
+            "node": "Set label Building",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "44965922-7ab2-4913-9c0b-90d6d0ac5560",
+  "activeVersionId": null,
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}
