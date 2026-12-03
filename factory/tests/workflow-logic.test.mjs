@@ -20,6 +20,7 @@ const NODES = {
   'refine_decide.js': ['refine', 'Decide'],
   'refine_build.js': ['refine', 'Build prompts'],
   'refine_comment.js': ['refine', 'Build comment'],
+  'refine_strip.js': ['refine', 'Strip think'],
   'start_pick.js': ['start', 'Pick oldest Approved'],
   'track_compute.js': ['track-prs', 'Compute label changes'],
 };
@@ -106,6 +107,27 @@ ok('track: expected transitions', () => assert.deepEqual(tr.map((t) => [t.number
 ok('track: replaces state label, keeps others', () => assert.deepEqual(tr.find((t) => t.number === 3).labels, ['Flagged', 'Your QA']));
 ok('track: no-op when nothing listed', () => assert.deepEqual(run('track_compute.js', { Config: [cfg], 'List open issues': [{}], 'List recently closed issues': [{}], 'List open PRs': [{}], 'List recently closed PRs': [{}] }), []));
 ok('track: issue with two state labels gets cleaned up', () => assert.deepEqual(run('track_compute.js', { ...tn, 'List open issues': [issue(2, ['Your QA', 'Building'])], 'List recently closed issues': [] }).map((i) => i.json.labels), [['Your QA']]));
+
+// ---------- refine: strip <think> ----------
+const strip = (text) => run('refine_strip.js', {}, [], { $json: { text } }).json.text;
+ok('strip: removes think block and trims', () => assert.equal(strip('<think>\nplan...\n</think>\n\n<!-- spec:start v1 -->\nX'), '<!-- spec:start v1 -->\nX'));
+ok('strip: removes several think blocks, keeps text between', () => assert.equal(strip('<think>a</think>A<think>b</think> B '), 'A B'));
+ok('strip: text without think is only trimmed', () => assert.equal(strip('  spec  '), 'spec'));
+ok('strip: missing text becomes empty string', () => assert.equal(strip(undefined), ''));
+ok('strip: keeps other fields', () => assert.deepEqual(run('refine_strip.js', {}, [], { $json: { text: 'x', other: 1 } }).json, { text: 'x', other: 1 }));
+ok('strip + comment: marker prepended to stripped text', () => {
+  const c = run('refine_comment.js', { Config: [cfg], 'Loop Over Items': [loopItem] }, [], { $json: { text: strip('<think>secret</think>\n\nSPEC') } }).json;
+  assert.equal(c.comment, '<!-- factory -->\n\nSPEC');
+});
+ok('strip + comment: output that is only a think block counts as empty', () =>
+  assert.throws(() => run('refine_comment.js', { Config: [cfg], 'Loop Over Items': [loopItem] }, [], { $json: { text: strip('<think>only</think>') } })));
+ok('refine wiring: LLM -> Strip think -> Build comment; errors -> Restore previous labels', () => {
+  const c = WF.refine.connections;
+  const targets = (n, i) => (c[n].main[i] || []).map((x) => x.node);
+  assert.deepEqual(targets('LLM: refine spec', 0), ['Strip think']);
+  assert.deepEqual(targets('Strip think', 0), ['Build comment']);
+  assert.deepEqual(targets('Strip think', 1), ['Restore previous labels']);
+});
 
 // The Config node is duplicated in each workflow; keep the copies identical.
 ok('config: identical in all three workflows', () => {

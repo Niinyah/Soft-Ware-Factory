@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T12:27:20.117Z",
+  "updatedAt": "2026-12-03T12:48:32.329Z",
   "createdAt": "2026-12-03T12:06:01.617Z",
   "id": "4mwRFazzmTe1Spt2",
   "name": "factory: refine",
@@ -8,6 +8,14 @@
   "isArchived": false,
   "nodes": [
     {
+      "id": "f976fd73-34cd-5d4b-bdc1-b2e43c833e8f",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
       "parameters": {
         "rule": {
           "interval": [
@@ -17,20 +25,9 @@
             }
           ]
         }
-      },
-      "id": "f976fd73-34cd-5d4b-bdc1-b2e43c833e8f",
-      "name": "Every 2 minutes",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
-      "position": [
-        0,
-        0
-      ]
+      }
     },
     {
-      "parameters": {
-        "jsCode": "// Repository and label settings shared by every node in this workflow.\nreturn [{\n  json: {\n    owner: 'Niinyah',\n    repo: 'Soft-Ware-Factory',\n    branch: 'main',\n    marker: '<!-- factory -->',\n    stateLabels: ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building',\n                  'Waiting for you', 'Stuck', 'Your QA', 'Done'],\n  },\n}];\n"
-      },
       "id": "16306681-5592-537d-b99a-fb9b75b8070a",
       "name": "Config",
       "type": "n8n-nodes-base.code",
@@ -38,9 +35,22 @@
       "position": [
         224,
         0
-      ]
+      ],
+      "parameters": {
+        "jsCode": "// Repository and label settings shared by every node in this workflow.\nreturn [{\n  json: {\n    owner: 'Niinyah',\n    repo: 'Soft-Ware-Factory',\n    branch: 'main',\n    marker: '<!-- factory -->',\n    stateLabels: ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building',\n                  'Waiting for you', 'Stuck', 'Your QA', 'Done'],\n  },\n}];\n"
+      }
     },
     {
+      "id": "2bd2d952-6b52-5727-bde1-2b455f30fc44",
+      "name": "List open issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [
+        448,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues?state=open&per_page=100",
         "authentication": "predefinedCredentialType",
@@ -71,16 +81,6 @@
           }
         }
       },
-      "id": "2bd2d952-6b52-5727-bde1-2b455f30fc44",
-      "name": "List open issues",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "alwaysOutputData": true,
-      "position": [
-        448,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -89,6 +89,16 @@
       }
     },
     {
+      "id": "8a380331-ab6d-5b79-bead-5fe197e7fadc",
+      "name": "List closed Done issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [
+        672,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues?state=closed&labels=Done&per_page=100",
         "authentication": "predefinedCredentialType",
@@ -119,16 +129,6 @@
           }
         }
       },
-      "id": "8a380331-ab6d-5b79-bead-5fe197e7fadc",
-      "name": "List closed Done issues",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "alwaysOutputData": true,
-      "position": [
-        672,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -137,9 +137,6 @@
       }
     },
     {
-      "parameters": {
-        "jsCode": "// Open issues (not PRs) labelled \"Ideas\" or \"Ready for approval\", oldest first.\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst open = $('List open issues').all().map((i) => i.json)\n  .filter((i) => i && i.number && !i.pull_request);\nreturn open\n  .filter((i) => names(i).includes('Ideas') || names(i).includes('Ready for approval'))\n  .sort((a, b) => a.number - b.number)\n  .map((i) => ({\n    json: {\n      number: i.number,\n      title: i.title,\n      body: i.body || '',\n      labels: names(i),\n      kind: names(i).includes('Ideas') ? 'Ideas' : 'Ready for approval',\n    },\n  }));\n"
-      },
       "id": "7eadb0bf-e924-5da6-96ab-9ab4358f71ed",
       "name": "Pick candidates",
       "type": "n8n-nodes-base.code",
@@ -147,9 +144,21 @@
       "position": [
         880,
         0
-      ]
+      ],
+      "parameters": {
+        "jsCode": "// Open issues (not PRs) labelled \"Ideas\" or \"Ready for approval\", oldest first.\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst open = $('List open issues').all().map((i) => i.json)\n  .filter((i) => i && i.number && !i.pull_request);\nreturn open\n  .filter((i) => names(i).includes('Ideas') || names(i).includes('Ready for approval'))\n  .sort((a, b) => a.number - b.number)\n  .map((i) => ({\n    json: {\n      number: i.number,\n      title: i.title,\n      body: i.body || '',\n      labels: names(i),\n      kind: names(i).includes('Ideas') ? 'Ideas' : 'Ready for approval',\n    },\n  }));\n"
+      }
     },
     {
+      "id": "331a55fa-231d-5eeb-9cd5-dda6c5df2046",
+      "name": "List comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "position": [
+        1104,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}/comments?per_page=100",
         "authentication": "predefinedCredentialType",
@@ -180,15 +189,6 @@
           }
         }
       },
-      "id": "331a55fa-231d-5eeb-9cd5-dda6c5df2046",
-      "name": "List comments",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "alwaysOutputData": true,
-      "position": [
-        1104,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -197,9 +197,6 @@
       }
     },
     {
-      "parameters": {
-        "jsCode": "// Decide which candidates to refine now.\n// Ideas: always. Ready for approval: only if the newest comment lacks the factory marker.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\n\nconst byIssue = {};\nfor (const c of $input.all().map((i) => i.json)) {\n  if (!c || !c.id || !c.issue_url) continue; // skips the empty item when an issue has no comments\n  const n = Number(c.issue_url.split('/').pop());\n  (byIssue[n] = byIssue[n] || []).push(c);\n}\n\nconst out = [];\nfor (const { json: issue } of $('Pick candidates').all()) {\n  const comments = (byIssue[issue.number] || [])\n    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\n  let refine;\n  if (issue.kind === 'Ideas') {\n    refine = true;\n  } else {\n    const newest = comments[comments.length - 1];\n    refine = Boolean(newest) && !(newest.body || '').includes(cfg.marker);\n  }\n  if (!refine) continue;\n\n  const discussion = comments\n    .map((c) => ((c.body || '').includes(cfg.marker) ? 'FACTORY:' : 'HUMAN:') + '\\n' + (c.body || '').trim())\n    .join('\\n\\n---\\n\\n');\n  const keep = issue.labels.filter((l) => !STATE.includes(l));\n  out.push({\n    json: {\n      number: issue.number,\n      title: issue.title,\n      body: issue.body,\n      discussion,\n      labelsOriginal: issue.labels,\n      labelsRefining: [...keep, 'Refining'],\n      labelsReady: [...keep, 'Ready for approval'],\n    },\n  });\n}\nreturn out;\n"
-      },
       "id": "da61fdfd-4aa9-5689-adfc-2bb766fbbcb7",
       "name": "Decide",
       "type": "n8n-nodes-base.code",
@@ -207,9 +204,20 @@
       "position": [
         1328,
         0
-      ]
+      ],
+      "parameters": {
+        "jsCode": "// Decide which candidates to refine now.\n// Ideas: always. Ready for approval: only if the newest comment lacks the factory marker.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\n\nconst byIssue = {};\nfor (const c of $input.all().map((i) => i.json)) {\n  if (!c || !c.id || !c.issue_url) continue; // skips the empty item when an issue has no comments\n  const n = Number(c.issue_url.split('/').pop());\n  (byIssue[n] = byIssue[n] || []).push(c);\n}\n\nconst out = [];\nfor (const { json: issue } of $('Pick candidates').all()) {\n  const comments = (byIssue[issue.number] || [])\n    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\n  let refine;\n  if (issue.kind === 'Ideas') {\n    refine = true;\n  } else {\n    const newest = comments[comments.length - 1];\n    refine = Boolean(newest) && !(newest.body || '').includes(cfg.marker);\n  }\n  if (!refine) continue;\n\n  const discussion = comments\n    .map((c) => ((c.body || '').includes(cfg.marker) ? 'FACTORY:' : 'HUMAN:') + '\\n' + (c.body || '').trim())\n    .join('\\n\\n---\\n\\n');\n  const keep = issue.labels.filter((l) => !STATE.includes(l));\n  out.push({\n    json: {\n      number: issue.number,\n      title: issue.title,\n      body: issue.body,\n      discussion,\n      labelsOriginal: issue.labels,\n      labelsRefining: [...keep, 'Refining'],\n      labelsReady: [...keep, 'Ready for approval'],\n    },\n  });\n}\nreturn out;\n"
+      }
     },
     {
+      "id": "10dfdd32-577c-5a5e-ba14-e92118ed4d42",
+      "name": "Set label Refining",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1552,
+        0
+      ],
       "parameters": {
         "method": "PATCH",
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}",
@@ -233,14 +241,6 @@
         "jsonBody": "={{ JSON.stringify({ labels: $json.labelsRefining }) }}",
         "options": {}
       },
-      "id": "10dfdd32-577c-5a5e-ba14-e92118ed4d42",
-      "name": "Set label Refining",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1552,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -249,6 +249,15 @@
       }
     },
     {
+      "id": "69c58e0c-4450-54ca-b47c-67db1b0e0811",
+      "name": "Get repo tree",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [
+        1760,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/git/trees/{{ $('Config').first().json.branch }}?recursive=1",
         "authentication": "predefinedCredentialType",
@@ -268,15 +277,6 @@
         },
         "options": {}
       },
-      "id": "69c58e0c-4450-54ca-b47c-67db1b0e0811",
-      "name": "Get repo tree",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "position": [
-        1760,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -285,6 +285,15 @@
       }
     },
     {
+      "id": "822676af-63d8-50ca-955d-6a5fa9cd1cc3",
+      "name": "Get spec template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [
+        1984,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/contents/factory/prompts/spec-template.md?ref={{ $('Config').first().json.branch }}",
         "authentication": "predefinedCredentialType",
@@ -310,15 +319,6 @@
           }
         }
       },
-      "id": "822676af-63d8-50ca-955d-6a5fa9cd1cc3",
-      "name": "Get spec template",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "position": [
-        1984,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -327,6 +327,15 @@
       }
     },
     {
+      "id": "6e0dfb36-94ca-5744-ad9d-e657484f3732",
+      "name": "Get spec example",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [
+        2208,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/contents/factory/prompts/spec-example.md?ref={{ $('Config').first().json.branch }}",
         "authentication": "predefinedCredentialType",
@@ -352,15 +361,6 @@
           }
         }
       },
-      "id": "6e0dfb36-94ca-5744-ad9d-e657484f3732",
-      "name": "Get spec example",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "position": [
-        2208,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -369,6 +369,15 @@
       }
     },
     {
+      "id": "be601178-afef-5a9e-9fe1-fe10af1fb8d4",
+      "name": "Get refine prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "position": [
+        2432,
+        0
+      ],
       "parameters": {
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/contents/factory/prompts/refine-prompt.md?ref={{ $('Config').first().json.branch }}",
         "authentication": "predefinedCredentialType",
@@ -394,15 +403,6 @@
           }
         }
       },
-      "id": "be601178-afef-5a9e-9fe1-fe10af1fb8d4",
-      "name": "Get refine prompt",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "position": [
-        2432,
-        0
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -411,9 +411,6 @@
       }
     },
     {
-      "parameters": {
-        "jsCode": "// Fill the {{...}} placeholders of refine-prompt.md for every issue being refined.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst isIssue = (i) => i && i.number && !i.pull_request;\n\n// Other issues: open issues plus closed issues labelled Done.\nconst seen = new Map();\nfor (const i of [...$('List open issues').all(), ...$('List closed Done issues').all()].map((x) => x.json)) {\n  if (isIssue(i)) seen.set(i.number, i);\n}\nconst allIssues = [...seen.values()].sort((a, b) => a.number - b.number);\n\nconst tree = $('Get repo tree').first().json;\nconst repoTree = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path).join('\\n')\n  + (tree.truncated ? '\\n(list truncated by GitHub)' : '');\nconst template = $('Get spec template').first().json.data;\nconst example = $('Get spec example').first().json.data;\n// Drop the header comment that documents the inputs (it ends with a line that is just \"-->\").\nconst promptTemplate = $('Get refine prompt').first().json.data.replace(/<!--[\\s\\S]*?\\n-->[ \\t]*\\r?\\n?/, '');\n\n// Single pass, so placeholder-like text inside the inserted values is never replaced again.\nconst fill = (tpl, vals) => tpl.replace(/\\{\\{(\\w+)\\}\\}/g,\n  (m, k) => (Object.prototype.hasOwnProperty.call(vals, k) ? String(vals[k]) : m));\n\nreturn $('Decide').all().map(({ json: issue }) => {\n  const otherIssues = allIssues\n    .filter((i) => i.number !== issue.number)\n    .map((i) => `#${i.number} [${names(i).filter((l) => STATE.includes(l)).join(', ') || 'no state'}] ${i.title}`)\n    .join('\\n');\n  const prompt = fill(promptTemplate, {\n    issue_number: issue.number,\n    title: issue.title,\n    body: (issue.body || '').trim() || '(empty)',\n    discussion: issue.discussion,\n    other_issues: otherIssues || '(none)',\n    repo_tree: repoTree,\n    template,\n    example,\n  });\n  return { json: { ...issue, prompt } };\n});\n"
-      },
       "id": "2ad2aecb-d754-5061-a1cd-68f9d5f45013",
       "name": "Build prompts",
       "type": "n8n-nodes-base.code",
@@ -421,12 +418,12 @@
       "position": [
         2640,
         0
-      ]
+      ],
+      "parameters": {
+        "jsCode": "// Fill the {{...}} placeholders of refine-prompt.md for every issue being refined.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst isIssue = (i) => i && i.number && !i.pull_request;\n\n// Other issues: open issues plus closed issues labelled Done.\nconst seen = new Map();\nfor (const i of [...$('List open issues').all(), ...$('List closed Done issues').all()].map((x) => x.json)) {\n  if (isIssue(i)) seen.set(i.number, i);\n}\nconst allIssues = [...seen.values()].sort((a, b) => a.number - b.number);\n\nconst tree = $('Get repo tree').first().json;\nconst repoTree = (tree.tree || []).filter((t) => t.type === 'blob').map((t) => t.path).join('\\n')\n  + (tree.truncated ? '\\n(list truncated by GitHub)' : '');\nconst template = $('Get spec template').first().json.data;\nconst example = $('Get spec example').first().json.data;\n// Drop the header comment that documents the inputs (it ends with a line that is just \"-->\").\nconst promptTemplate = $('Get refine prompt').first().json.data.replace(/<!--[\\s\\S]*?\\n-->[ \\t]*\\r?\\n?/, '');\n\n// Single pass, so placeholder-like text inside the inserted values is never replaced again.\nconst fill = (tpl, vals) => tpl.replace(/\\{\\{(\\w+)\\}\\}/g,\n  (m, k) => (Object.prototype.hasOwnProperty.call(vals, k) ? String(vals[k]) : m));\n\nreturn $('Decide').all().map(({ json: issue }) => {\n  const otherIssues = allIssues\n    .filter((i) => i.number !== issue.number)\n    .map((i) => `#${i.number} [${names(i).filter((l) => STATE.includes(l)).join(', ') || 'no state'}] ${i.title}`)\n    .join('\\n');\n  const prompt = fill(promptTemplate, {\n    issue_number: issue.number,\n    title: issue.title,\n    body: (issue.body || '').trim() || '(empty)',\n    discussion: issue.discussion,\n    other_issues: otherIssues || '(none)',\n    repo_tree: repoTree,\n    template,\n    example,\n  });\n  return { json: { ...issue, prompt } };\n});\n"
+      }
     },
     {
-      "parameters": {
-        "options": {}
-      },
       "id": "bdb159cb-46e9-5d4d-af36-e62209a703c2",
       "name": "Loop Over Items",
       "type": "n8n-nodes-base.splitInBatches",
@@ -434,40 +431,51 @@
       "position": [
         2864,
         0
-      ]
+      ],
+      "parameters": {
+        "options": {}
+      }
     },
     {
-      "parameters": {
-        "promptType": "define",
-        "text": "={{ $json.prompt }}",
-        "batching": {}
-      },
       "id": "439c99ef-c54c-5c36-87e9-faf672440b2d",
       "name": "LLM: refine spec",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
+      "onError": "continueErrorOutput",
       "position": [
         3088,
         0
       ],
-      "onError": "continueErrorOutput"
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "batching": {}
+      }
     },
     {
-      "parameters": {
-        "mode": "runOnceForEachItem",
-        "jsCode": "// The marker is added here by n8n, never left to the LLM.\nconst cfg = $('Config').first().json;\nconst issue = $('Loop Over Items').item.json;\nconst text = ($json.text || '').trim();\nif (!text) throw new Error(`LLM returned empty output for issue #${issue.number}`);\nreturn { json: { number: issue.number, comment: cfg.marker + '\\n\\n' + text, labelsReady: issue.labelsReady } };\n"
-      },
       "id": "8512b5d2-aa57-5429-b97f-6ee7af3e295f",
       "name": "Build comment",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
+      "onError": "continueErrorOutput",
       "position": [
         3520,
         -96
       ],
-      "onError": "continueErrorOutput"
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The marker is added here by n8n, never left to the LLM.\nconst cfg = $('Config').first().json;\nconst issue = $('Loop Over Items').item.json;\nconst text = ($json.text || '').trim();\nif (!text) throw new Error(`LLM returned empty output for issue #${issue.number}`);\nreturn { json: { number: issue.number, comment: cfg.marker + '\\n\\n' + text, labelsReady: issue.labelsReady } };\n"
+      }
     },
     {
+      "id": "f8752b73-70fa-5147-bc82-be6100cf4cf0",
+      "name": "Post comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3744,
+        -96
+      ],
       "parameters": {
         "method": "POST",
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}/comments",
@@ -491,14 +499,6 @@
         "jsonBody": "={{ JSON.stringify({ body: $json.comment }) }}",
         "options": {}
       },
-      "id": "f8752b73-70fa-5147-bc82-be6100cf4cf0",
-      "name": "Post comment",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        3744,
-        -96
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -507,6 +507,14 @@
       }
     },
     {
+      "id": "b6a3c13d-c94a-5020-90fe-74a044482282",
+      "name": "Set label Ready for approval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3968,
+        -96
+      ],
       "parameters": {
         "method": "PATCH",
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $('Loop Over Items').item.json.number }}",
@@ -530,14 +538,6 @@
         "jsonBody": "={{ JSON.stringify({ labels: $('Loop Over Items').item.json.labelsReady }) }}",
         "options": {}
       },
-      "id": "b6a3c13d-c94a-5020-90fe-74a044482282",
-      "name": "Set label Ready for approval",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        3968,
-        -96
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -546,6 +546,14 @@
       }
     },
     {
+      "id": "9de07d47-ed44-50b8-91a0-a4378cf2634f",
+      "name": "Restore previous labels",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3744,
+        208
+      ],
       "parameters": {
         "method": "PATCH",
         "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $('Loop Over Items').item.json.number }}",
@@ -569,14 +577,6 @@
         "jsonBody": "={{ JSON.stringify({ labels: $('Loop Over Items').item.json.labelsOriginal }) }}",
         "options": {}
       },
-      "id": "9de07d47-ed44-50b8-91a0-a4378cf2634f",
-      "name": "Restore previous labels",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        3744,
-        208
-      ],
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
@@ -585,6 +585,14 @@
       }
     },
     {
+      "id": "77b08881-3779-4982-a832-2909bc4b7e05",
+      "name": "Ollama Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOllama",
+      "typeVersion": 1,
+      "position": [
+        3024,
+        208
+      ],
       "parameters": {
         "model": "qwen3:8b",
         "options": {
@@ -593,19 +601,26 @@
           "numCtx": 16384
         }
       },
-      "type": "@n8n/n8n-nodes-langchain.lmOllama",
-      "typeVersion": 1,
-      "position": [
-        3024,
-        208
-      ],
-      "id": "77b08881-3779-4982-a832-2909bc4b7e05",
-      "name": "Ollama Model",
       "credentials": {
         "ollamaApi": {
           "id": "IyJ1WfvGXA1rw5Eu",
           "name": "Ollama account"
         }
+      }
+    },
+    {
+      "id": "a51fdece-1fae-4ab7-b719-15ed4fb41f79",
+      "name": "Strip think",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "onError": "continueErrorOutput",
+      "position": [
+        3296,
+        -96
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Remove the model's <think>...</think> reasoning so it is never posted to the issue.\nconst text = String($json.text ?? '').replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\nreturn { json: { ...$json, text } };\n"
       }
     }
   ],
@@ -769,7 +784,7 @@
       "main": [
         [
           {
-            "node": "Build comment",
+            "node": "Strip think",
             "type": "main",
             "index": 0
           }
@@ -844,6 +859,24 @@
           }
         ]
       ]
+    },
+    "Strip think": {
+      "main": [
+        [
+          {
+            "node": "Build comment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restore previous labels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -856,9 +889,9 @@
   },
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "ef8d2972-1c00-4192-8e6b-e54601efc5fd",
+  "versionId": "c159d23e-00a7-498f-8017-173ab595aba0",
   "activeVersionId": null,
-  "versionCounter": 14,
+  "versionCounter": 19,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],

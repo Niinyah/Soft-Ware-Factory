@@ -31,10 +31,12 @@ State labels: `Ideas`, `Refining`, `Ready for approval`, `Approved`, `Building`,
    template and the example. The prompt files are read from `main` through the
    GitHub API, so editing them takes effect without changing the workflow.
 3. Calls the LLM, one issue at a time.
-4. Posts the output as a comment. n8n puts `<!-- factory -->` in front of it.
-5. Sets `Ready for approval`.
+4. Removes every `<think>…</think>` block from the output (reasoning models such as qwen3
+   emit one) and trims the rest.
+5. Posts the output as a comment. n8n puts `<!-- factory -->` in front of it.
+6. Sets `Ready for approval`.
 
-If the LLM fails or returns nothing, the issue's previous labels are restored,
+If the LLM fails or returns nothing (or only a `<think>` block), the issue's previous labels are restored,
 so it is retried on the next run instead of being stuck in `Refining`.
 
 **LLM:** the node **"Ollama Model"** (`qwen3:8b`, credential "Ollama account") is attached to
