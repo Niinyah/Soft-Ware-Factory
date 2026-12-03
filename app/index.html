@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f4f1ea; color: #222;
+           display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
+    h1 { margin: 0; font-size: 1.4rem; }
+    #turn { font-weight: 600; padding: 4px 12px; border-radius: 4px; border: 1px solid #888; }
+    #turn[data-turn="white"] { background: #fff; color: #222; }
+    #turn[data-turn="black"] { background: #222; color: #fff; }
+    #board { display: grid; grid-template-columns: repeat(8, 1fr);
+             width: min(90vw, 90vh, 560px); aspect-ratio: 1; border: 2px solid #444; }
+    .square { border: 0; padding: 0; margin: 0; cursor: pointer; aspect-ratio: 1;
+              font-size: min(8vw, 8vh, 50px); line-height: 1; display: flex;
+              align-items: center; justify-content: center; }
+    .light { background: #eeeed2; }
+    .dark  { background: #769656; }
+    .square.white { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000; }
+    .square.black { color: #000; }
+    .selected { outline: 4px solid #f6c90e; outline-offset: -4px; }
+  </style>
+</head>
+<body>
+  <h1>Chess</h1>
+  <div id="turn" aria-live="polite"></div>
+  <div id="board" role="grid" aria-label="Chessboard"></div>
+  <script type="module" src="ui/board.js"></script>
+</body>
+</html>
