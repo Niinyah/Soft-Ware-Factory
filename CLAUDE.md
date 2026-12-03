@@ -9,8 +9,12 @@ run, whatever the issue says.
   no build step, no npm dependencies.
 - app/engine/: pure game logic (ES modules, no DOM). Everything here has tests.
 - app/ui/: rendering and input in the browser. Checked manually.
-- app/index.html: entry point; open it in a browser.
-- Tests: app/tests/*.test.js, run with `node --test app/tests/`.
+- app/index.html: entry point. It loads ES modules, so it does not work when
+  opened directly as a file (file://). Serve it with a local server instead:
+  run `python3 -m http.server 8000 --directory app` from the repo root, then
+  open http://localhost:8000 in a browser. Stop the server with Ctrl+C.
+- Tests: app/tests/*.test.js, run with `node --test 'app/tests/*.test.js'`
+  (keep the quotes; `node --test app/tests/` fails on Node 24).
 
 ## Branch
 - For issue N, work only on branch `issue-N`. Create it from `main` if it does
