@@ -1,9 +1,14 @@
 {
+  "updatedAt": "2026-12-03T12:27:33.465Z",
+  "createdAt": "2026-12-03T12:04:59.108Z",
   "id": "dmndfcQ5bykIZgtI",
   "name": "factory: track-prs",
+  "description": null,
   "active": false,
+  "isArchived": false,
   "nodes": [
     {
+      "id": "e520598d-bc17-5ca5-9379-29f57d7f54d3",
       "name": "Every 2 minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -20,10 +25,10 @@
             }
           ]
         }
-      },
-      "id": "e520598d-bc17-5ca5-9379-29f57d7f54d3"
+      }
     },
     {
+      "id": "80e6c9b6-0b9b-5230-ae57-9dec87e81146",
       "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -33,13 +38,15 @@
       ],
       "parameters": {
         "jsCode": "// Repository and label settings shared by every node in this workflow.\nreturn [{\n  json: {\n    owner: 'Niinyah',\n    repo: 'Soft-Ware-Factory',\n    branch: 'main',\n    marker: '<!-- factory -->',\n    stateLabels: ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building',\n                  'Waiting for you', 'Stuck', 'Your QA', 'Done'],\n  },\n}];\n"
-      },
-      "id": "80e6c9b6-0b9b-5230-ae57-9dec87e81146"
+      }
     },
     {
+      "id": "315a538f-2435-5e02-945f-0b77d4c38219",
       "name": "List open issues",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
       "position": [
         440,
         0
@@ -78,17 +85,17 @@
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
-          "name": "GitHub account"
+          "name": "GitHub factory (n8n)"
         }
-      },
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "id": "315a538f-2435-5e02-945f-0b77d4c38219"
+      }
     },
     {
+      "id": "ed678838-b190-56b0-bcf5-f0d5321f2cb1",
       "name": "List recently closed issues",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
       "position": [
         660,
         0
@@ -116,17 +123,17 @@
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
-          "name": "GitHub account"
+          "name": "GitHub factory (n8n)"
         }
-      },
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "id": "ed678838-b190-56b0-bcf5-f0d5321f2cb1"
+      }
     },
     {
+      "id": "53f2ca6c-2099-56f7-87dd-062084e1ee59",
       "name": "List open PRs",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
       "position": [
         880,
         0
@@ -165,17 +172,17 @@
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
-          "name": "GitHub account"
+          "name": "GitHub factory (n8n)"
         }
-      },
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "id": "53f2ca6c-2099-56f7-87dd-062084e1ee59"
+      }
     },
     {
+      "id": "5bf85a8e-4987-5a46-a75c-fac395ba759c",
       "name": "List recently closed PRs",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
       "position": [
         1100,
         0
@@ -203,14 +210,12 @@
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
-          "name": "GitHub account"
+          "name": "GitHub factory (n8n)"
         }
-      },
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "id": "5bf85a8e-4987-5a46-a75c-fac395ba759c"
+      }
     },
     {
+      "id": "d7e753ee-79c5-583f-a43b-19bb05435b08",
       "name": "Compute label changes",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -220,10 +225,10 @@
       ],
       "parameters": {
         "jsCode": "// Work out which issues need a new state label.\n// Closed issue -> Done. Else open PR from branch issue-N -> Your QA. Else merged PR -> Done.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst isIssue = (i) => i && i.number && !i.pull_request;\nconst json = (node) => $(node).all().map((i) => i.json).filter((x) => x && x.number);\n\nconst issues = new Map();\nfor (const i of [...json('List recently closed issues'), ...json('List open issues')]) {\n  if (isIssue(i)) issues.set(i.number, i);\n}\n\nconst fullName = `${cfg.owner}/${cfg.repo}`.toLowerCase();\nconst issueNumber = (pr) => {\n  const m = /^issue-(\\d+)$/.exec((pr.head && pr.head.ref) || '');\n  const sameRepo = pr.head && pr.head.repo && String(pr.head.repo.full_name).toLowerCase() === fullName;\n  return m && sameRepo ? Number(m[1]) : null;\n};\nconst openPr = new Set(json('List open PRs').map(issueNumber).filter(Boolean));\nconst mergedPr = new Set(json('List recently closed PRs').filter((p) => p.merged_at).map(issueNumber).filter(Boolean));\n\nconst out = [];\nfor (const [number, issue] of issues) {\n  let target = null;\n  if (issue.state === 'closed') target = 'Done';\n  else if (openPr.has(number)) target = 'Your QA';\n  else if (mergedPr.has(number)) target = 'Done';\n  if (!target) continue;\n  const labels = names(issue);\n  const current = labels.filter((l) => STATE.includes(l));\n  if (current.length === 1 && current[0] === target) continue;\n  out.push({\n    json: { number, title: issue.title, from: current, to: target,\n            labels: [...labels.filter((l) => !STATE.includes(l)), target] },\n  });\n}\nreturn out.sort((a, b) => a.json.number - b.json.number);\n"
-      },
-      "id": "d7e753ee-79c5-583f-a43b-19bb05435b08"
+      }
     },
     {
+      "id": "441f037d-1713-59a3-82d4-3001bdef4e55",
       "name": "Set state label",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -257,10 +262,9 @@
       "credentials": {
         "githubApi": {
           "id": "DcbcXQaqzWHd5B89",
-          "name": "GitHub account"
+          "name": "GitHub factory (n8n)"
         }
-      },
-      "id": "441f037d-1713-59a3-82d4-3001bdef4e55"
+      }
     }
   ],
   "connections": {
@@ -345,6 +349,18 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "pinData": {},
-  "tags": []
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "6b627c94-ecb1-4d78-b743-130665223934",
+  "activeVersionId": null,
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
 }
