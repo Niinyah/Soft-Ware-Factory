@@ -9,6 +9,7 @@ One task at a time. Standard library only. See README.md next to this file.
 import base64
 import datetime
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -68,6 +69,7 @@ class Config:
         self.token = env.get("RUNNER_GITHUB_TOKEN", "")
         self.repo = env.get("RUNNER_REPO", "")
         self.secret = env.get("RUNNER_SECRET", "")
+        self.host = (env.get("RUNNER_HOST") or "").strip() or "127.0.0.1"
         self.port = int(env.get("RUNNER_PORT") or 8787)
         self.timeout_min = float(env.get("RUNNER_TIMEOUT_MIN") or 30)
         self.agent_cmd = env.get("RUNNER_AGENT_CMD") or "claude"
@@ -85,6 +87,10 @@ class Config:
             out.append("RUNNER_REPO is not set")
         if self.remote_url.startswith("https://") and not self.token:
             out.append("RUNNER_GITHUB_TOKEN is not set")
+        try:
+            ipaddress.ip_address(self.host)
+        except ValueError:
+            out.append("RUNNER_HOST %r is not a valid IP address" % self.host)
         return out
 
 
@@ -602,7 +608,8 @@ def make_handler(runner):
     return Handler
 
 
-def make_server(runner, host="0.0.0.0", port=None):
+def make_server(runner, host=None, port=None):
+    host = runner.config.host if host is None else host
     port = runner.config.port if port is None else port
     return ThreadingHTTPServer((host, port), make_handler(runner))
 
@@ -615,8 +622,8 @@ def main():
         sys.exit("runner: " + "; ".join(problems) + " (see factory/runner/.env.example)")
     runner = Runner(config)
     server = make_server(runner)
-    print("runner listening on 0.0.0.0:%d (repo %s, agent %r, timeout %s min)"
-          % (config.port, config.repo or config.remote_url, config.agent_cmd,
+    print("runner listening on %s:%d (repo %s, agent %r, timeout %s min)"
+          % (config.host, config.port, config.repo or config.remote_url, config.agent_cmd,
              config.timeout_min), flush=True)
     def on_sigterm(*_):
         raise KeyboardInterrupt
