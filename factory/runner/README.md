@@ -22,6 +22,7 @@ Python 3 standard library only, no pip packages. One file: `runner.py`.
    | `RUNNER_GITHUB_TOKEN` | the token from step 1 | required |
    | `RUNNER_REPO` | `owner/name`, e.g. `Niinyah/Soft-Ware-Factory` | required |
    | `RUNNER_SECRET` | shared secret n8n sends as header `X-Runner-Secret` | required |
+   | `RUNNER_HOST` | IP address to listen on | `127.0.0.1` |
    | `RUNNER_PORT` | HTTP port | `8787` |
    | `RUNNER_TIMEOUT_MIN` | minutes before the agent is killed (a float is fine) | `30` |
    | `RUNNER_AGENT_CMD` | command that starts the agent | `claude` |
@@ -42,8 +43,10 @@ From the repo root:
 python3 factory/runner/runner.py
 ```
 
-It listens on `0.0.0.0:RUNNER_PORT`, so n8n in Docker reaches it at
-`http://host.docker.internal:8787`. The secret is what protects it. Stop it with
+It listens on `RUNNER_HOST:RUNNER_PORT`, by default `127.0.0.1:8787`, so only
+this machine can reach it. Set `RUNNER_HOST` to another IP address (e.g.
+`0.0.0.0`) only if n8n runs somewhere that cannot reach 127.0.0.1; an invalid
+address stops the runner at start with an error. The secret is what protects it. Stop it with
 Ctrl+C; a running agent is killed. A task that was running when the runner
 stopped is reported as `stuck` with reason `runner restarted` on the next start.
 
