@@ -2,6 +2,7 @@
 import { createGame, click, squareName } from '../engine/board.js';
 import { SYMBOLS } from '../engine/pieces.js';
 import { tabTitle } from '../engine/title.js';
+import { serializeGame, deserializeGame, SAVE_KEY } from '../engine/save.js';
 
 const game = createGame();
 const boardEl = document.getElementById('board');
@@ -36,6 +37,41 @@ boardEl.addEventListener('click', (e) => {
   if (!sq) return;
   click(game, sq.dataset.square);
   render();
+});
+
+const messageEl = document.getElementById('message');
+
+document.getElementById('save').addEventListener('click', () => {
+  try {
+    localStorage.setItem(SAVE_KEY, serializeGame(game));
+    messageEl.textContent = 'Game saved.';
+  } catch (err) {
+    messageEl.textContent = `Could not save: ${err.message}`;
+  }
+});
+
+document.getElementById('load').addEventListener('click', () => {
+  let text;
+  try {
+    text = localStorage.getItem(SAVE_KEY);
+  } catch (err) {
+    messageEl.textContent = `Could not load: ${err.message}`;
+    return;
+  }
+  if (text === null) {
+    messageEl.textContent = 'No saved game.';
+    return;
+  }
+  try {
+    const loaded = deserializeGame(text);
+    game.board = loaded.board;
+    game.turn = loaded.turn;
+    game.selected = loaded.selected;
+    messageEl.textContent = 'Game loaded.';
+    render();
+  } catch (err) {
+    messageEl.textContent = `Could not load: ${err.message}`;
+  }
 });
 
 render();
