@@ -1,0 +1,7 @@
+# Secrets and runtime data of the runner: never commit these.
+.env
+state.json
+state.json.tmp
+work/
+logs/
+__pycache__/
