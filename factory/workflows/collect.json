@@ -1,0 +1,802 @@
+{
+  "updatedAt": "2026-12-16T10:21:03.131Z",
+  "createdAt": "2026-12-16T10:20:30.246Z",
+  "id": "UNgQSMG0jkn6UOaT",
+  "name": "factory: collect",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "99653859-8377-5102-a897-3a8dece4f075",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0a699d5f-53b9-548b-8cb4-3118f93b4c9b",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Repository and label settings shared by every node in this workflow.\nreturn [{\n  json: {\n    owner: 'Niinyah',\n    repo: 'Soft-Ware-Factory',\n    branch: 'main',\n    marker: '<!-- factory -->',\n    stateLabels: ['Ideas', 'Refining', 'Ready for approval', 'Approved', 'Building',\n                  'Waiting for you', 'Stuck', 'Your QA', 'Done'],\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "54605a61-1fbb-50c1-90e6-5c2e6c7eb134",
+      "name": "Get results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8787/results",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uF7L2L31BJiiZt4e",
+          "name": "X-Runner-Secret"
+        }
+      }
+    },
+    {
+      "id": "699b6cb6-c70a-513c-8d69-5f0dd6bdcc34",
+      "name": "Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// GET /results gives a list (oldest first). Keep real results only; an empty list ends the run here.\nreturn $input.all().filter((i) => i.json && Number.isInteger(i.json.issue) && i.json.issue > 0);\n"
+      }
+    },
+    {
+      "id": "8e7639ef-485b-5a81-a5bb-4b44b7dc4da0",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "88806ed1-e423-5310-bc3e-cbdf90f00dd8",
+      "name": "Get issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.issue }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "5ada0a2e-70c3-53e9-8ce1-72ffd6a7c706",
+      "name": "List comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $('Loop Over Items').item.json.issue }}/comments?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ ((($response.headers.link || '').match(/<([^>]+)>;\\s*rel=\"next\"/)) || [])[1] }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.headers.link || '').includes('rel=\"next\"') }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "30c57e3d-eec4-5711-b382-34cd7fb20366",
+      "name": "Find open PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/pulls?state=open&head={{ $('Config').first().json.owner }}:issue-{{ $('Loop Over Items').item.json.issue }}&per_page=10",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "73075027-51a1-5603-b07c-0ede01a23932",
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "onError": "continueErrorOutput",
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Decide what to do on GitHub for ONE runner result (Loop Over Items hands over one at a time).\n//   done     -> open a PR issue-N -> main (or update the open one), labels: Your QA (+ Flagged)\n//   question -> comment with the question, label Waiting for you\n//   stuck    -> comment with reason and summary, label Stuck\n// A retry after a failed step must not duplicate anything: an open issue-N PR is updated instead of\n// created, and a comment identical to the newest one is not posted again (\"labelsOnly\").\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\nconst r = $('Loop Over Items').first().json;\nconst issue = $('Get issue').first().json;\nconst n = r.issue;\nconst head = `issue-${n}`;\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst keep = names(issue).filter((l) => !STATE.includes(l));\nconst labelsFor = (state, extra = []) => [...new Set([...keep, ...extra]), state];\n\nconst comments = $('List comments').all().map((i) => i.json)\n  .filter((c) => c && c.id)\n  .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\nconst newest = comments.length ? String(comments[comments.length - 1].body || '') : null;\nconst norm = (s) => String(s).replace(/\\r\\n/g, '\\n').trim();\n\nconst fullName = `${cfg.owner}/${cfg.repo}`.toLowerCase();\nconst pr = $input.all().map((i) => i.json).find((p) => p && p.number && p.head && p.head.ref === head\n  && p.head.repo && String(p.head.repo.full_name).toLowerCase() === fullName);\n\nconst base = { issue: n, status: r.status, title: issue.title, head, base: cfg.branch };\n\nif (r.status === 'done') {\n  const parts = [cfg.marker, String(r.summary || '').trim() || '(no summary)'];\n  const t = r.tests;\n  if (t) {\n    const tail = String(t.tail || '').replace(/\\s+$/, '');\n    const fence = '`'.repeat(Math.max(3, ...(tail.match(/`+/g) || []).map((m) => m.length + 1)));\n    parts.push(`**Tests (run by the runner):** ${t.passed} passed, ${t.failed} failed`, `${fence}\\n${tail}\\n${fence}`);\n  } else {\n    parts.push('**Tests:** not run by the runner.');\n  }\n  if (r.flagged) {\n    const files = (r.flagged_files || []).map((f) => '`' + f + '`').join(', ');\n    parts.push(`> ⚠️ **Flagged:** this change touches protected files (existing tests or \\`.github/\\`)${files ? ': ' + files : ''}. Check them before merging.`);\n  }\n  parts.push(`Closes #${n}`);\n  return [{ json: { ...base, action: pr ? 'updatePr' : 'createPr', prNumber: pr ? pr.number : null,\n    body: parts.join('\\n\\n'), labels: labelsFor('Your QA', r.flagged ? ['Flagged'] : []) } }];\n}\n\nlet comment, state;\nif (r.status === 'question') {\n  comment = `${cfg.marker}\\n\\n**The agent has a question:**\\n\\n${String(r.question || '').trim() || '(no question text)'}\\n\\n`\n    + `Answer in a comment; the agent continues on branch ${head}.`;\n  state = 'Waiting for you';\n} else if (r.status === 'stuck') {\n  comment = `${cfg.marker}\\n\\n**The agent is stuck:** ${r.reason || 'no reason given'}\\n\\n`\n    + (String(r.summary || '').trim() || '(no summary)');\n  state = 'Stuck';\n} else {\n  throw new Error(`Unknown result status \"${r.status}\" for issue #${n}`);\n}\nconst already = newest !== null && norm(newest) === norm(comment);\nreturn [{ json: { ...base, action: already ? 'labelsOnly' : 'comment', comment, labels: labelsFor(state) } }];\n"
+      }
+    },
+    {
+      "id": "e13c59e1-1fee-5645-ab9e-e29d88f8fe90",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1980,
+        100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "createPr",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d43d15bc-247c-5a9f-9b79-ed4be7dd01bd",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "createPr",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "updatePr",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "f8b4e436-7e80-543c-b716-358ec84ecf4e",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "updatePr",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "comment",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "95751cfd-8db3-59a4-bf48-dbd4c8df5913",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "comment",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "labelsOnly",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d3278a68-1cc7-5815-82e4-5450827cc3a3",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "labelsOnly",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "26b6e7dc-fe60-5a2e-8534-1a016a0a9ca3",
+      "name": "Create PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        2200,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/pulls",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, head: $json.head, base: $json.base, body: $json.body }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "3bea80a9-be49-5d49-abb5-6c246e96c906",
+      "name": "Update PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        2200,
+        60
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/pulls/{{ $json.prNumber }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, body: $json.body }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "c7201827-5007-517a-98c5-159e4b599dfd",
+      "name": "Post comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        2200,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.issue }}/comments",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.comment }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "ff77328e-d6e4-52d3-9d1b-dd052f3114ab",
+      "name": "Set state label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        2420,
+        100
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $('Plan').item.json.issue }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $('Plan').item.json.labels }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "4e8b51e2-9226-5865-a32c-8559b42b935b",
+      "name": "Acknowledge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        2640,
+        100
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "=http://host.docker.internal:8787/results/{{ $('Plan').item.json.issue }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uF7L2L31BJiiZt4e",
+          "name": "X-Runner-Secret"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Get results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get results": {
+      "main": [
+        [
+          {
+            "node": "Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Results": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get issue": {
+      "main": [
+        [
+          {
+            "node": "List comments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List comments": {
+      "main": [
+        [
+          {
+            "node": "Find open PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find open PR": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Create PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update PR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post comment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set state label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create PR": {
+      "main": [
+        [
+          {
+            "node": "Set state label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update PR": {
+      "main": [
+        [
+          {
+            "node": "Set state label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post comment": {
+      "main": [
+        [
+          {
+            "node": "Set state label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set state label": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "81390b83-ab15-4ab4-8adf-b8cb438b2c9d",
+  "activeVersionId": null,
+  "versionCounter": 2,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

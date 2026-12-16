@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T13:22:48.121Z",
+  "updatedAt": "2026-12-16T10:19:55.766Z",
   "createdAt": "2026-12-03T12:06:01.617Z",
   "id": "4mwRFazzmTe1Spt2",
   "name": "factory: refine",
@@ -146,7 +146,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// Open issues (not PRs) labelled \"Ideas\" or \"Ready for approval\", oldest first.\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst open = $('List open issues').all().map((i) => i.json)\n  .filter((i) => i && i.number && !i.pull_request);\nreturn open\n  .filter((i) => names(i).includes('Ideas') || names(i).includes('Ready for approval'))\n  .sort((a, b) => a.number - b.number)\n  .map((i) => ({\n    json: {\n      number: i.number,\n      title: i.title,\n      body: i.body || '',\n      labels: names(i),\n      kind: names(i).includes('Ideas') ? 'Ideas' : 'Ready for approval',\n    },\n  }));\n"
+        "jsCode": "// Open issues (not PRs) labelled \"Ideas\", \"Ready for approval\" or \"Waiting for you\", oldest first.\nconst names = (i) => (i.labels || []).map((l) => (typeof l === 'string' ? l : l.name));\nconst open = $('List open issues').all().map((i) => i.json)\n  .filter((i) => i && i.number && !i.pull_request);\nreturn open\n  .filter((i) => names(i).includes('Ideas') || names(i).includes('Ready for approval')\n    || names(i).includes('Waiting for you'))\n  .sort((a, b) => a.number - b.number)\n  .map((i) => ({\n    json: {\n      number: i.number,\n      title: i.title,\n      body: i.body || '',\n      labels: names(i),\n      kind: names(i).includes('Ideas') ? 'Ideas'\n        : names(i).includes('Ready for approval') ? 'Ready for approval' : 'Waiting for you',\n    },\n  }));\n"
       }
     },
     {
@@ -206,7 +206,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "// Decide which candidates to refine now.\n// Ideas: always. Ready for approval: only if the newest comment lacks the factory marker.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\n\nconst byIssue = {};\nfor (const c of $input.all().map((i) => i.json)) {\n  if (!c || !c.id || !c.issue_url) continue; // skips the empty item when an issue has no comments\n  const n = Number(c.issue_url.split('/').pop());\n  (byIssue[n] = byIssue[n] || []).push(c);\n}\n\nconst out = [];\nfor (const { json: issue } of $('Pick candidates').all()) {\n  const comments = (byIssue[issue.number] || [])\n    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\n  let refine;\n  if (issue.kind === 'Ideas') {\n    refine = true;\n  } else {\n    const newest = comments[comments.length - 1];\n    refine = Boolean(newest) && !(newest.body || '').includes(cfg.marker);\n  }\n  if (!refine) continue;\n\n  const discussion = comments\n    .map((c) => ((c.body || '').includes(cfg.marker) ? 'FACTORY:' : 'HUMAN:') + '\\n' + (c.body || '').trim())\n    .join('\\n\\n---\\n\\n');\n  const keep = issue.labels.filter((l) => !STATE.includes(l));\n  out.push({\n    json: {\n      number: issue.number,\n      title: issue.title,\n      body: issue.body,\n      discussion,\n      labelsOriginal: issue.labels,\n      labelsRefining: [...keep, 'Refining'],\n      labelsReady: [...keep, 'Ready for approval'],\n    },\n  });\n}\nreturn out;\n"
+        "jsCode": "// Decide which candidates to refine now.\n// Ideas: always. Ready for approval: only if the newest comment lacks the factory marker.\n// Waiting for you: never here; \"Decide answered\" handles those.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\n\nconst byIssue = {};\nfor (const c of $input.all().map((i) => i.json)) {\n  if (!c || !c.id || !c.issue_url) continue; // skips the empty item when an issue has no comments\n  const n = Number(c.issue_url.split('/').pop());\n  (byIssue[n] = byIssue[n] || []).push(c);\n}\n\nconst out = [];\nfor (const { json: issue } of $('Pick candidates').all()) {\n  if (issue.kind === 'Waiting for you') continue;\n  const comments = (byIssue[issue.number] || [])\n    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\n  let refine;\n  if (issue.kind === 'Ideas') {\n    refine = true;\n  } else {\n    const newest = comments[comments.length - 1];\n    refine = Boolean(newest) && !(newest.body || '').includes(cfg.marker);\n  }\n  if (!refine) continue;\n\n  const discussion = comments\n    .map((c) => ((c.body || '').includes(cfg.marker) ? 'FACTORY:' : 'HUMAN:') + '\\n' + (c.body || '').trim())\n    .join('\\n\\n---\\n\\n');\n  const keep = issue.labels.filter((l) => !STATE.includes(l));\n  out.push({\n    json: {\n      number: issue.number,\n      title: issue.title,\n      body: issue.body,\n      discussion,\n      labelsOriginal: issue.labels,\n      labelsRefining: [...keep, 'Refining'],\n      labelsReady: [...keep, 'Ready for approval'],\n    },\n  });\n}\nreturn out;\n"
       }
     },
     {
@@ -664,6 +664,58 @@
           "name": "GitHub factory (n8n)"
         }
       }
+    },
+    {
+      "id": "d7f0a7e5-0b6c-5a52-9d2c-6c39e2f3b0a1",
+      "name": "Decide answered",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        -224
+      ],
+      "parameters": {
+        "jsCode": "// \"Waiting for you\": the agent asked a question on the issue. If the newest comment has no factory\n// marker, a human has answered: set Approved, so \"factory: start\" sends the issue to the runner again\n// with the answer in the discussion.\nconst cfg = $('Config').first().json;\nconst STATE = cfg.stateLabels;\n\nconst byIssue = {};\nfor (const c of $input.all().map((i) => i.json)) {\n  if (!c || !c.id || !c.issue_url) continue; // skips the empty item when an issue has no comments\n  const n = Number(c.issue_url.split('/').pop());\n  (byIssue[n] = byIssue[n] || []).push(c);\n}\n\nconst out = [];\nfor (const { json: issue } of $('Pick candidates').all()) {\n  if (issue.kind !== 'Waiting for you') continue;\n  const comments = (byIssue[issue.number] || [])\n    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\n  const newest = comments[comments.length - 1];\n  if (!newest || (newest.body || '').includes(cfg.marker)) continue;\n  out.push({ json: { number: issue.number, labels: [...issue.labels.filter((l) => !STATE.includes(l)), 'Approved'] } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "a3c41b0e-6f1d-5e8b-8c0e-2b7f4d9e1c55",
+      "name": "Set label Approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1552,
+        -224
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $json.labels }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
     }
   ],
   "connections": {
@@ -727,6 +779,11 @@
         [
           {
             "node": "Decide",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Decide answered",
             "type": "main",
             "index": 0
           }
@@ -930,6 +987,17 @@
           }
         ]
       ]
+    },
+    "Decide answered": {
+      "main": [
+        [
+          {
+            "node": "Set label Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -942,9 +1010,9 @@
   },
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "6149a3cc-62b7-4178-abe2-714633da1ba3",
+  "versionId": "79fc214e-6d04-403d-857f-c3860635c93c",
   "activeVersionId": null,
-  "versionCounter": 20,
+  "versionCounter": 21,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
