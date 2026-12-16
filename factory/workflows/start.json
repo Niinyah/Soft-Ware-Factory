@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T12:26:06.967Z",
+  "updatedAt": "2026-12-16T10:19:42.738Z",
   "createdAt": "2026-12-03T12:00:05.153Z",
   "id": "po6TekhtnHCskipO",
   "name": "factory: start",
@@ -108,7 +108,193 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: $json.labelsBuilding }) }}"
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "e83047bd-7a84-5fe9-bc66-d40ba8c2d707",
+      "name": "Runner health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
         880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8787/health",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uF7L2L31BJiiZt4e",
+          "name": "X-Runner-Secret"
+        }
+      }
+    },
+    {
+      "id": "9fa251a5-de06-5030-b84c-3f847d0a4854",
+      "name": "Runner free?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Start only when GET /health says the runner is idle (busy === false).\nconst health = $input.first().json;\nif (health.busy !== false) return [];\nreturn $('Pick oldest Approved').all();\n"
+      }
+    },
+    {
+      "id": "5ada0a2e-70c3-53e9-8ce1-72ffd6a7c706",
+      "name": "List comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('Config').first().json.owner }}/{{ $('Config').first().json.repo }}/issues/{{ $json.number }}/comments?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ ((($response.headers.link || '').match(/<([^>]+)>;\\s*rel=\"next\"/)) || [])[1] }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.headers.link || '').includes('rel=\"next\"') }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubApi": {
+          "id": "DcbcXQaqzWHd5B89",
+          "name": "GitHub factory (n8n)"
+        }
+      }
+    },
+    {
+      "id": "41f2336c-9ca2-5a12-be47-1b4ebb8f10ab",
+      "name": "Build task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Build the runner task for the picked issue from its comments.\n// spec: the text between \"<!-- spec:start ... -->\" and \"<!-- spec:end -->\" in the LAST comment that has\n//   a \"<!-- spec:start\" marker (to the end of that comment if \"<!-- spec:end -->\" is missing).\n// discussion: every comment posted after that one, oldest first, prefixed FACTORY: (contains the\n//   factory marker) or HUMAN:.\n// No spec, or an empty one: return nothing, so the issue stays Approved and nothing is sent.\nconst cfg = $('Config').first().json;\nconst issue = $('Pick oldest Approved').first().json;\nconst START = '<!-- spec:start';\nconst END = '<!-- spec:end -->';\n\nconst comments = $input.all().map((i) => i.json)\n  .filter((c) => c && c.id) // skips the empty item when the issue has no comments\n  .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id);\n\nlet at = -1;\nfor (let k = comments.length - 1; k >= 0; k--) {\n  if ((comments[k].body || '').includes(START)) { at = k; break; }\n}\nif (at === -1) return [];\n\nconst body = comments[at].body;\nconst s = body.indexOf(START);\nconst close = body.indexOf('-->', s + START.length); // end of the start marker, e.g. \"<!-- spec:start v1 -->\"\nconst from = close === -1 ? s + START.length : close + 3;\nconst end = body.indexOf(END, from);\nconst spec = body.slice(from, end === -1 ? body.length : end).trim();\nif (!spec) return [];\n\nconst discussion = comments.slice(at + 1)\n  .map((c) => ((c.body || '').includes(cfg.marker) ? 'FACTORY:' : 'HUMAN:') + '\\n' + (c.body || '').trim())\n  .join('\\n\\n---\\n\\n');\nconst keep = issue.labels.filter((l) => !cfg.stateLabels.includes(l));\nreturn [{\n  json: {\n    number: issue.number,\n    labelsBuilding: [...keep, 'Building'],\n    labelsApproved: [...keep, 'Approved'],\n    task: { issue: issue.number, title: issue.title, spec, discussion },\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "1a8e9353-c3c5-50ed-8fcb-9a681ba1978f",
+      "name": "Send to runner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build task').first().json.task) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uF7L2L31BJiiZt4e",
+          "name": "X-Runner-Secret"
+        }
+      }
+    },
+    {
+      "id": "c0f24160-4c0b-5738-bb4e-2b0537ac0ea4",
+      "name": "Runner accepted?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// 202 = the runner took the task. Anything else (409 busy, 400, 401, no connection): back to Approved.\nconst res = $input.first().json;\nif (res.statusCode === 202) return [];\nconst task = $('Build task').first().json;\nreturn [{\n  json: {\n    number: task.number,\n    labels: task.labelsApproved,\n    runnerStatus: res.statusCode ?? null,\n    runnerAnswer: res.body ?? (res.error && res.error.message) ?? null,\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "315f18b4-9c7c-52ae-86d8-a2151408cc7e",
+      "name": "Set label Approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
         0
       ],
       "parameters": {
@@ -180,7 +366,84 @@
       "main": [
         [
           {
+            "node": "Runner health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runner health": {
+      "main": [
+        [
+          {
+            "node": "Runner free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runner free?": {
+      "main": [
+        [
+          {
+            "node": "List comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List comments": {
+      "main": [
+        [
+          {
+            "node": "Build task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build task": {
+      "main": [
+        [
+          {
             "node": "Set label Building",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set label Building": {
+      "main": [
+        [
+          {
+            "node": "Send to runner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to runner": {
+      "main": [
+        [
+          {
+            "node": "Runner accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runner accepted?": {
+      "main": [
+        [
+          {
+            "node": "Set label Approved",
             "type": "main",
             "index": 0
           }
@@ -195,9 +458,9 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "versionId": "44965922-7ab2-4913-9c0b-90d6d0ac5560",
+  "versionId": "fe07cd73-790d-4ef5-8fe2-7b9e2fa39748",
   "activeVersionId": null,
-  "versionCounter": 2,
+  "versionCounter": 4,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
