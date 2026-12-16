@@ -25,6 +25,16 @@ export function createGame() {
   return { board: initialBoard(), turn: WHITE, selected: null };
 }
 
+// Reset an existing game object in place to the start position: fresh board,
+// white to move, no selection. Returns the same game object.
+export function resetGame(game) {
+  const fresh = createGame();
+  game.board = fresh.board;
+  game.turn = fresh.turn;
+  game.selected = fresh.selected;
+  return game;
+}
+
 export function pieceAt(game, square) {
   const { row, col } = parseSquare(square);
   return game.board[row][col];
