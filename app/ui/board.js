@@ -1,6 +1,7 @@
 // Renders the game and forwards clicks to the engine.
 import { createGame, click, squareName } from '../engine/board.js';
 import { SYMBOLS } from '../engine/pieces.js';
+import { tabTitle } from '../engine/title.js';
 
 const game = createGame();
 const boardEl = document.getElementById('board');
@@ -27,6 +28,7 @@ function render() {
   }
   turnEl.textContent = `${game.turn === 'white' ? 'White' : 'Black'} to move`;
   turnEl.dataset.turn = game.turn;
+  document.title = tabTitle(game);
 }
 
 boardEl.addEventListener('click', (e) => {
