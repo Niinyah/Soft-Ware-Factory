@@ -1,5 +1,6 @@
 // Renders the game and forwards clicks to the engine.
-import { createGame, click, squareName } from '../engine/board.js';
+import { createGame, click, squareName, resetGame } from '../engine/board.js';
+import { isNewGameKey } from '../engine/shortcuts.js';
 import { SYMBOLS } from '../engine/pieces.js';
 import { tabTitle } from '../engine/title.js';
 import { serializeGame, deserializeGame, SAVE_KEY } from '../engine/save.js';
@@ -72,6 +73,13 @@ document.getElementById('load').addEventListener('click', () => {
   } catch (err) {
     messageEl.textContent = `Could not load: ${err.message}`;
   }
+});
+
+// Keyboard shortcut: 'n' / 'N' starts a new game.
+document.addEventListener('keydown', (e) => {
+  if (!isNewGameKey(e)) return;
+  resetGame(game);
+  render();
 });
 
 render();
